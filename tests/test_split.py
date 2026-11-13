@@ -135,3 +135,16 @@ def test_cross_reference_line_inside_a_chapter_is_not_a_heading():
         "Epsilon",
     ]
     assert "Chapter 5: Something" in chapters[0][1]
+
+
+def test_out_of_run_chapter_number_stays_in_the_open_chapter_body():
+    text = (
+        "Chapter 1: Alpha\n\nFirst.\n\n"
+        "Chapter 2: Beta\n\nSecond.\n\n"
+        "Chapter 3: Gamma\n\n"
+        "Chapter 2: Beta\n\n"
+        "Still gamma.\n"
+    )
+    chapters = split_chapters(text)
+    assert [title for title, _ in chapters] == ["Alpha", "Beta", "Gamma"]
+    assert "Chapter 2: Beta" in chapters[2][1]
