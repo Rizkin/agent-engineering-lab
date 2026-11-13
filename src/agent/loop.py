@@ -36,13 +36,14 @@ async def run_agent(
     *,
     tool_timeout: float = 30.0,
     max_attempts: int = 3,
+    max_concurrency: int = 4,
     backoff_base: float = 0.5,
     sleep: Sleep = asyncio.sleep,
 ) -> Answered:
     registry = {tool.name: tool for tool in tools}
     schemas = [tool.schema for tool in tools]
     messages: list[dict] = [{"role": "user", "content": question}]
-    retry = _Retry(tool_timeout, max_attempts, backoff_base, sleep)
+    retry = _Retry(tool_timeout, max_attempts, backoff_base, sleep, asyncio.Semaphore(max_concurrency))
     steps = 0
     while True:
         reply = await chat(messages, schemas)
@@ -50,8 +51,10 @@ async def run_agent(
         if not reply.tool_calls:
             return Answered(content=reply.content, steps=steps)
         messages.append(_assistant_message(reply))
-        for tool_call in reply.tool_calls:
-            content = await _execute(registry, tool_call, retry)
+        contents = await asyncio.gather(
+            *(_execute(registry, tool_call, retry) for tool_call in reply.tool_calls)
+        )
+        for tool_call, content in zip(reply.tool_calls, contents):
             messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": content})
 
 
@@ -61,6 +64,7 @@ class _Retry:
     max_attempts: int
     backoff_base: float
     sleep: Sleep
+    slots: asyncio.Semaphore
 
 
 async def _execute(registry: dict[str, Tool], tool_call: ToolCall, retry: _Retry) -> str:
@@ -73,7 +77,7 @@ async def _execute(registry: dict[str, Tool], tool_call: ToolCall, retry: _Retry
         return _error(f"invalid arguments for {tool.name}")
     for attempt in range(retry.max_attempts):
         try:
-            async with asyncio.timeout(retry.tool_timeout):
+            async with retry.slots, asyncio.timeout(retry.tool_timeout):
                 return json.dumps(await tool.run(**tool_call.arguments))
         except TimeoutError:
             return _error(f"{tool.name} timed out after {retry.tool_timeout}s")

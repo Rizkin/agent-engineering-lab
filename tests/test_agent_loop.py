@@ -154,6 +154,49 @@ async def test_non_retryable_failure_is_not_retried():
     assert sleep.delays == []
 
 
+class ConcurrencyProbe:
+    def __init__(self):
+        self.in_flight = 0
+        self.peak = 0
+
+    async def run(self, n: int):
+        self.in_flight += 1
+        self.peak = max(self.peak, self.in_flight)
+        await asyncio.sleep(0.01)
+        self.in_flight -= 1
+        return {"n": n}
+
+    def as_tool(self) -> Tool:
+        return Tool(name="probe", schema={}, run=self.run)
+
+
+def probe_calls(count: int) -> LlmReply:
+    return call(*(ToolCall(id=f"c{n}", name="probe", arguments={"n": n}) for n in range(count)))
+
+
+async def test_parallel_tool_calls_never_exceed_concurrency_limit():
+    probe = ConcurrencyProbe()
+    chat = ScriptedChat(probe_calls(6), answer("done"))
+
+    await run_agent("q", [probe.as_tool()], chat, max_concurrency=2)
+
+    assert probe.peak == 2
+
+
+async def test_parallel_tool_results_keep_call_order():
+    probe = ConcurrencyProbe()
+    chat = ScriptedChat(probe_calls(3), answer("done"))
+
+    await run_agent("q", [probe.as_tool()], chat, max_concurrency=3)
+
+    tool_messages = [m for m in chat.seen[1] if m["role"] == "tool"]
+    assert [(m["tool_call_id"], json.loads(m["content"])) for m in tool_messages] == [
+        ("c0", {"n": 0}),
+        ("c1", {"n": 1}),
+        ("c2", {"n": 2}),
+    ]
+
+
 async def test_tool_exception_becomes_error_message_and_loop_continues():
     async def boom(**_):
         raise ValueError("disk on fire")
