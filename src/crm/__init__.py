@@ -1,3 +1,5 @@
+from crm.seed import build_seed, open_readonly
+
 CUSTOMERS = {
     "CUST-001": {"name": "Amara Diallo", "plan": "enterprise", "seats": 120},
     "CUST-002": {"name": "Jonas Weber", "plan": "pro", "seats": 15},
