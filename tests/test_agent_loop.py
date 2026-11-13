@@ -50,3 +50,40 @@ async def test_feeds_tool_result_back_as_tool_message_then_answers():
     second_request = chat.seen[1]
     assert second_request[-1] == {"role": "tool", "tool_call_id": "c1", "content": json.dumps({"echo": "hi"})}
     assert second_request[-2]["tool_calls"][0]["id"] == "c1"
+
+
+def tool_message_for(chat: ScriptedChat, call_id: str) -> dict:
+    return next(m for m in chat.seen[1] if m.get("tool_call_id") == call_id)
+
+
+async def test_unknown_tool_name_becomes_error_message_and_loop_continues():
+    chat = ScriptedChat(call(ToolCall(id="c1", name="nope", arguments={})), answer("recovered"))
+
+    result = await run_agent("q", [echo_tool()], chat)
+
+    assert result == Answered(content="recovered", steps=2)
+    assert json.loads(tool_message_for(chat, "c1")["content"]) == {"error": "unknown tool: nope"}
+
+
+async def test_malformed_arguments_become_error_message_and_loop_continues():
+    chat = ScriptedChat(
+        call(ToolCall(id="c1", name="echo", arguments={"wrong": 1})), answer("recovered")
+    )
+
+    result = await run_agent("q", [echo_tool()], chat)
+
+    assert result == Answered(content="recovered", steps=2)
+    assert json.loads(tool_message_for(chat, "c1")["content"]) == {"error": "invalid arguments for echo"}
+
+
+async def test_tool_exception_becomes_error_message_and_loop_continues():
+    async def boom(**_):
+        raise ValueError("disk on fire")
+
+    broken = Tool(name="broken", schema={}, run=boom)
+    chat = ScriptedChat(call(ToolCall(id="c1", name="broken", arguments={})), answer("recovered"))
+
+    result = await run_agent("q", [broken], chat)
+
+    assert result == Answered(content="recovered", steps=2)
+    assert json.loads(tool_message_for(chat, "c1")["content"]) == {"error": "broken failed: disk on fire"}

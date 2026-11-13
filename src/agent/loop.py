@@ -1,3 +1,4 @@
+import inspect
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -32,10 +33,26 @@ async def run_agent(question: str, tools: list[Tool], chat: Chat) -> Answered:
             return Answered(content=reply.content, steps=steps)
         messages.append(_assistant_message(reply))
         for tool_call in reply.tool_calls:
-            result = await registry[tool_call.name].run(**tool_call.arguments)
-            messages.append(
-                {"role": "tool", "tool_call_id": tool_call.id, "content": json.dumps(result)}
-            )
+            content = await _execute(registry, tool_call)
+            messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": content})
+
+
+async def _execute(registry: dict[str, Tool], tool_call: ToolCall) -> str:
+    tool = registry.get(tool_call.name)
+    if tool is None:
+        return _error(f"unknown tool: {tool_call.name}")
+    try:
+        inspect.signature(tool.run).bind(**tool_call.arguments)
+    except TypeError:
+        return _error(f"invalid arguments for {tool.name}")
+    try:
+        return json.dumps(await tool.run(**tool_call.arguments))
+    except Exception as exc:
+        return _error(f"{tool.name} failed: {exc}")
+
+
+def _error(message: str) -> str:
+    return json.dumps({"error": message})
 
 
 def _assistant_message(reply: LlmReply) -> dict:
