@@ -1,7 +1,7 @@
 import asyncio
 import json
 
-from agent import Answered, RetryableToolError, Tool, run_agent
+from agent import Answered, RetryableToolError, StepLimitReached, Tool, run_agent
 from llm import LlmReply, ToolCall
 
 
@@ -195,6 +195,23 @@ async def test_parallel_tool_results_keep_call_order():
         ("c1", {"n": 1}),
         ("c2", {"n": 2}),
     ]
+
+
+async def test_stops_with_step_limit_result_when_model_keeps_calling_tools():
+    chat = ScriptedChat(*(call(ToolCall(id=f"c{n}", name="echo", arguments={"text": "x"})) for n in range(5)))
+
+    result = await run_agent("q", [echo_tool()], chat, max_steps=3)
+
+    assert result == StepLimitReached(steps=3)
+    assert len(chat.seen) == 3
+
+
+async def test_answer_on_the_last_allowed_step_is_still_an_answer():
+    chat = ScriptedChat(call(ToolCall(id="c1", name="echo", arguments={"text": "x"})), answer("just in time"))
+
+    result = await run_agent("q", [echo_tool()], chat, max_steps=2)
+
+    assert result == Answered(content="just in time", steps=2)
 
 
 async def test_tool_exception_becomes_error_message_and_loop_continues():

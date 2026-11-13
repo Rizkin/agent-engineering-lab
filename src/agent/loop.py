@@ -29,25 +29,32 @@ class Answered:
     steps: int
 
 
+@dataclass(frozen=True)
+class StepLimitReached:
+    steps: int
+
+
+RunResult = Answered | StepLimitReached
+
+
 async def run_agent(
     question: str,
     tools: list[Tool],
     chat: Chat,
     *,
+    max_steps: int = 10,
     tool_timeout: float = 30.0,
     max_attempts: int = 3,
     max_concurrency: int = 4,
     backoff_base: float = 0.5,
     sleep: Sleep = asyncio.sleep,
-) -> Answered:
+) -> RunResult:
     registry = {tool.name: tool for tool in tools}
     schemas = [tool.schema for tool in tools]
     messages: list[dict] = [{"role": "user", "content": question}]
     retry = _Retry(tool_timeout, max_attempts, backoff_base, sleep, asyncio.Semaphore(max_concurrency))
-    steps = 0
-    while True:
+    for steps in range(1, max_steps + 1):
         reply = await chat(messages, schemas)
-        steps += 1
         if not reply.tool_calls:
             return Answered(content=reply.content, steps=steps)
         messages.append(_assistant_message(reply))
@@ -56,6 +63,7 @@ async def run_agent(
         )
         for tool_call, content in zip(reply.tool_calls, contents):
             messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": content})
+    return StepLimitReached(steps=max_steps)
 
 
 @dataclass(frozen=True)
