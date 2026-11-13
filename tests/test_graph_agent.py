@@ -62,6 +62,22 @@ async def test_tool_call_runs_tool_and_feeds_result_back_then_answers():
     assert chat.seen[1][-1] == {"role": "tool", "tool_call_id": "c1", "content": '{"echo": "hi"}'}
 
 
+async def test_step_limit_stops_a_looping_model_and_thread_stays_usable():
+    looping = call(ToolCall(id="c1", name="echo", arguments={"text": "again"}))
+    chat = ScriptedChat(looping, looping, answer("fine"))
+    agent = build_graph_agent([echo_tool()], chat, max_steps=2)
+
+    limited = await agent.ask("loop", thread_id="t")
+    after = await agent.ask("next", thread_id="t")
+
+    assert limited == StepLimitReached(steps=2)
+    assert len(chat.seen) == 3
+    assert after == Answered(content="fine", steps=1)
+    requested = [c["id"] for m in chat.seen[2] for c in m.get("tool_calls", [])]
+    answered = [m["tool_call_id"] for m in chat.seen[2] if m["role"] == "tool"]
+    assert requested == answered
+
+
 async def test_unknown_tool_and_bad_arguments_become_error_tool_messages():
     chat = ScriptedChat(
         call(
