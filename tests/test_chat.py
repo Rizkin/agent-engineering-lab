@@ -1,6 +1,7 @@
 import json
 
 import httpx
+import pytest
 
 from llm import ToolCall, Usage, chat
 
@@ -77,3 +78,46 @@ async def test_chat_exposes_token_usage():
     )
 
     assert reply.usage == Usage(prompt_tokens=42, completion_tokens=7)
+
+
+@pytest.fixture
+def configured_env(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", "http://fake-host:9999/v1")
+    monkeypatch.setenv("LLM_API_KEY", "fake-key")
+    monkeypatch.setenv("LLM_MODEL", "fake-model")
+
+
+async def test_chat_posts_to_env_configured_base_url(configured_env):
+    seen_requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        return openai_reply_with_tool_call()
+
+    await chat([], [], transport=httpx.MockTransport(handler))
+
+    assert str(seen_requests[0].url) == "http://fake-host:9999/v1/chat/completions"
+
+
+async def test_chat_requests_env_configured_model(configured_env):
+    seen_requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        return openai_reply_with_tool_call()
+
+    await chat([], [], transport=httpx.MockTransport(handler))
+
+    assert json.loads(seen_requests[0].content)["model"] == "fake-model"
+
+
+async def test_chat_sends_env_configured_api_key_as_bearer(configured_env):
+    seen_requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        return openai_reply_with_tool_call()
+
+    await chat([], [], transport=httpx.MockTransport(handler))
+
+    assert seen_requests[0].headers["authorization"] == "Bearer fake-key"
