@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 from agent import Tool
@@ -6,16 +7,16 @@ from crm.seed import open_readonly
 
 def crm_tools(db_path: str | Path) -> list[Tool]:
     async def get_customer(customer_id: str) -> dict:
-        row = _fetch_one(db_path, "SELECT * FROM customers WHERE id = ?", customer_id)
+        row = await asyncio.to_thread(_fetch_one, db_path, "SELECT * FROM customers WHERE id = ?", customer_id)
         return row or {"error": "customer not found", "customer_id": customer_id}
 
     async def list_tickets(customer_id: str) -> list[dict]:
-        return _fetch_all(
-            db_path, "SELECT * FROM tickets WHERE customer_id = ? ORDER BY id", customer_id
+        return await asyncio.to_thread(
+            _fetch_all, db_path, "SELECT * FROM tickets WHERE customer_id = ? ORDER BY id", customer_id
         )
 
     async def get_invoice(invoice_id: str) -> dict:
-        row = _fetch_one(db_path, "SELECT * FROM invoices WHERE id = ?", invoice_id)
+        row = await asyncio.to_thread(_fetch_one, db_path, "SELECT * FROM invoices WHERE id = ?", invoice_id)
         return row or {"error": "invoice not found", "invoice_id": invoice_id}
 
     return [

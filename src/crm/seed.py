@@ -87,6 +87,8 @@ def build_seed(path: str | Path) -> None:
 
 
 def open_readonly(path: str | Path) -> sqlite3.Connection:
-    connection = sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True)
+    uri = f"{Path(path).resolve().as_uri()}?mode=ro"
+    connection = sqlite3.connect(uri, uri=True, timeout=0.5)
+    connection.execute("PRAGMA query_only = ON")
     connection.row_factory = sqlite3.Row
     return connection
