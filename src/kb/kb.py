@@ -9,6 +9,7 @@ import numpy as np
 from agent import Tool
 
 QUERY_PREFIX = "search_query: "
+DOCUMENT_PREFIX = "search_document: "
 TOP_K = 3
 DEFAULT_ARTICLES_DIR = Path(__file__).parent / "articles"
 

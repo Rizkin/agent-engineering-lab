@@ -1,11 +1,6 @@
 """Deterministic offline embedder for the committed KB fixtures.
 
-A bag-of-words stand-in for nomic-embed-text: every token (ignoring the
-prefix words) is hashed to one fixture dimension with a sign, so the
-fixtures in ``tests/fixtures/`` are reproducible without Ollama or a
-network. Lives in the package — not the tests — because both
-``scripts/build_kb_fixtures.py`` and the query-side test embedder walk the
-same boundary and must never drift apart.
+See docs/adr/0004-faiss-flat-index-with-committed-fixtures.md.
 """
 
 import re
