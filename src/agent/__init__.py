@@ -1,3 +1,3 @@
-from agent.loop import Answered, Tool, run_agent
+from agent.loop import Answered, RetryableToolError, Tool, run_agent
 
-__all__ = ["Answered", "Tool", "run_agent"]
+__all__ = ["Answered", "RetryableToolError", "Tool", "run_agent"]

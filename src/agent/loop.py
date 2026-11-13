@@ -9,6 +9,13 @@ from llm import LlmReply, ToolCall
 Chat = Callable[[list[dict], list[dict]], Awaitable[LlmReply]]
 
 
+class RetryableToolError(Exception):
+    pass
+
+
+Sleep = Callable[[float], Awaitable[None]]
+
+
 @dataclass(frozen=True)
 class Tool:
     name: str
@@ -23,11 +30,19 @@ class Answered:
 
 
 async def run_agent(
-    question: str, tools: list[Tool], chat: Chat, *, tool_timeout: float = 30.0
+    question: str,
+    tools: list[Tool],
+    chat: Chat,
+    *,
+    tool_timeout: float = 30.0,
+    max_attempts: int = 3,
+    backoff_base: float = 0.5,
+    sleep: Sleep = asyncio.sleep,
 ) -> Answered:
     registry = {tool.name: tool for tool in tools}
     schemas = [tool.schema for tool in tools]
     messages: list[dict] = [{"role": "user", "content": question}]
+    retry = _Retry(tool_timeout, max_attempts, backoff_base, sleep)
     steps = 0
     while True:
         reply = await chat(messages, schemas)
@@ -36,11 +51,19 @@ async def run_agent(
             return Answered(content=reply.content, steps=steps)
         messages.append(_assistant_message(reply))
         for tool_call in reply.tool_calls:
-            content = await _execute(registry, tool_call, tool_timeout)
+            content = await _execute(registry, tool_call, retry)
             messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": content})
 
 
-async def _execute(registry: dict[str, Tool], tool_call: ToolCall, tool_timeout: float) -> str:
+@dataclass(frozen=True)
+class _Retry:
+    tool_timeout: float
+    max_attempts: int
+    backoff_base: float
+    sleep: Sleep
+
+
+async def _execute(registry: dict[str, Tool], tool_call: ToolCall, retry: _Retry) -> str:
     tool = registry.get(tool_call.name)
     if tool is None:
         return _error(f"unknown tool: {tool_call.name}")
@@ -48,13 +71,19 @@ async def _execute(registry: dict[str, Tool], tool_call: ToolCall, tool_timeout:
         inspect.signature(tool.run).bind(**tool_call.arguments)
     except TypeError:
         return _error(f"invalid arguments for {tool.name}")
-    try:
-        async with asyncio.timeout(tool_timeout):
-            return json.dumps(await tool.run(**tool_call.arguments))
-    except TimeoutError:
-        return _error(f"{tool.name} timed out after {tool_timeout}s")
-    except Exception as exc:
-        return _error(f"{tool.name} failed: {exc}")
+    for attempt in range(retry.max_attempts):
+        try:
+            async with asyncio.timeout(retry.tool_timeout):
+                return json.dumps(await tool.run(**tool_call.arguments))
+        except TimeoutError:
+            return _error(f"{tool.name} timed out after {retry.tool_timeout}s")
+        except RetryableToolError as exc:
+            if attempt == retry.max_attempts - 1:
+                return _error(f"{tool.name} failed: {exc}")
+            await retry.sleep(retry.backoff_base * 2**attempt)
+        except Exception as exc:
+            return _error(f"{tool.name} failed: {exc}")
+    raise AssertionError("max_attempts must be at least 1")
 
 
 def _error(message: str) -> str:

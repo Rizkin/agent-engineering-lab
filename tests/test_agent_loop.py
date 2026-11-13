@@ -1,7 +1,7 @@
 import asyncio
 import json
 
-from agent import Answered, Tool, run_agent
+from agent import Answered, RetryableToolError, Tool, run_agent
 from llm import LlmReply, ToolCall
 
 
@@ -95,6 +95,63 @@ async def test_timed_out_tool_is_cancelled_and_model_sees_timeout_error():
     assert result == Answered(content="gave up", steps=2)
     assert cancelled.is_set()
     assert json.loads(tool_message_for(chat, "c1")["content"]) == {"error": "slow timed out after 0.01s"}
+
+
+class FlakyTool:
+    def __init__(self, failures: int, error: Exception):
+        self.failures = failures
+        self.error = error
+        self.attempts = 0
+
+    async def run(self):
+        self.attempts += 1
+        if self.attempts <= self.failures:
+            raise self.error
+        return {"ok": True}
+
+    def as_tool(self) -> Tool:
+        return Tool(name="flaky", schema={}, run=self.run)
+
+
+class RecordedSleep:
+    def __init__(self):
+        self.delays: list[float] = []
+
+    async def __call__(self, delay: float):
+        self.delays.append(delay)
+
+
+async def test_retryable_failure_is_retried_with_exponential_backoff():
+    flaky = FlakyTool(failures=2, error=RetryableToolError("busy"))
+    sleep = RecordedSleep()
+    chat = ScriptedChat(call(ToolCall(id="c1", name="flaky", arguments={})), answer("done"))
+
+    await run_agent("q", [flaky.as_tool()], chat, sleep=sleep, backoff_base=0.5)
+
+    assert json.loads(tool_message_for(chat, "c1")["content"]) == {"ok": True}
+    assert sleep.delays == [0.5, 1.0]
+
+
+async def test_retries_stop_after_max_attempts_and_model_sees_the_error():
+    flaky = FlakyTool(failures=99, error=RetryableToolError("busy"))
+    sleep = RecordedSleep()
+    chat = ScriptedChat(call(ToolCall(id="c1", name="flaky", arguments={})), answer("done"))
+
+    await run_agent("q", [flaky.as_tool()], chat, sleep=sleep, backoff_base=1.0, max_attempts=4)
+
+    assert json.loads(tool_message_for(chat, "c1")["content"]) == {"error": "flaky failed: busy"}
+    assert sleep.delays == [1.0, 2.0, 4.0]
+
+
+async def test_non_retryable_failure_is_not_retried():
+    flaky = FlakyTool(failures=99, error=ValueError("bad input"))
+    sleep = RecordedSleep()
+    chat = ScriptedChat(call(ToolCall(id="c1", name="flaky", arguments={})), answer("done"))
+
+    await run_agent("q", [flaky.as_tool()], chat, sleep=sleep)
+
+    assert json.loads(tool_message_for(chat, "c1")["content"]) == {"error": "flaky failed: bad input"}
+    assert sleep.delays == []
 
 
 async def test_tool_exception_becomes_error_message_and_loop_continues():
