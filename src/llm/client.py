@@ -1,4 +1,5 @@
 import json
+import os
 from dataclasses import dataclass
 
 import httpx
@@ -25,16 +26,28 @@ class LlmReply:
     usage: Usage | None
 
 
+DEFAULT_BASE_URL = "http://localhost:11434/v1"
+DEFAULT_API_KEY = "ollama"
+DEFAULT_MODEL = "qwen3.5:2b"
+
+
 async def chat(
     messages: list[dict],
     tools: list[dict],
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> LlmReply:
-    payload = {"model": "qwen3.5:2b", "messages": messages}
+    base_url = os.environ.get("LLM_BASE_URL", DEFAULT_BASE_URL)
+    api_key = os.environ.get("LLM_API_KEY", DEFAULT_API_KEY)
+    model = os.environ.get("LLM_MODEL", DEFAULT_MODEL)
+    payload = {"model": model, "messages": messages}
     if tools:
         payload["tools"] = tools
     async with httpx.AsyncClient(transport=transport) as client:
-        response = await client.post("http://localhost:11434/v1/chat/completions", json=payload)
+        response = await client.post(
+            f"{base_url}/chat/completions",
+            json=payload,
+            headers={"Authorization": f"Bearer {api_key}"},
+        )
     body = response.json()
     choice = body["choices"][0]
     message = choice["message"]
