@@ -1,0 +1,122 @@
+[
+  {
+    "article": "api-rate-limits",
+    "text": "The REST API allows 120 requests per minute per API key. When the limit\nis hit the API returns HTTP 429 with a Retry-After header giving the\nseconds until the key is unblocked."
+  },
+  {
+    "article": "api-rate-limits",
+    "text": "Clients should retry 429 responses with exponential backoff and honour\nRetry-After. Requests rejected for rate limiting do not count against\nbilling usage."
+  },
+  {
+    "article": "api-rate-limits",
+    "text": "Bulk endpoints count as 10 requests each. Higher limits are available\non the enterprise plan by contacting support."
+  },
+  {
+    "article": "data-export",
+    "text": "Account data can be exported from Settings under Privacy. The export\nbundles customers, tickets, invoices, and audit logs as CSV files plus\nattachments in a single zip archive."
+  },
+  {
+    "article": "data-export",
+    "text": "Exports are prepared asynchronously and a download link is emailed when\nready, usually within one hour. Links expire after 72 hours."
+  },
+  {
+    "article": "data-export",
+    "text": "Administrators can schedule recurring monthly exports. Exports include\nall data as required by GDPR article 20 (data portability)."
+  },
+  {
+    "article": "invoice-disputes",
+    "text": "A disputed charge on an invoice can be raised from Billing settings\nunder the invoice, or by support with the invoice number. Disputes must\nbe filed within 60 days of the invoice date."
+  },
+  {
+    "article": "invoice-disputes",
+    "text": "While a charge dispute is open, the amount is excluded from dunning and\nthe account is not suspended for it. Disputed amounts stay payable if\nthe dispute is rejected."
+  },
+  {
+    "article": "invoice-disputes",
+    "text": "Common billing errors are duplicate seats after a mid-month invite and\nproration shown as a separate line. Both are corrected by re-issuing\nthe invoice."
+  },
+  {
+    "article": "outage-status",
+    "text": "Live service availability and incident updates are published on the\nstatus page at status.example.com and on the RSS feed. Incidents are\nlabelled degraded, partial outage, or full outage."
+  },
+  {
+    "article": "outage-status",
+    "text": "During an incident, updates are posted at least every 30 minutes until\nresolved. Post-mortems for full outages are published within 5 business\ndays."
+  },
+  {
+    "article": "outage-status",
+    "text": "Status page subscriptions by email or webhook are available to all\ncustomers. The status page runs on separate infrastructure from the\nproduct."
+  },
+  {
+    "article": "password-reset",
+    "text": "Users can reset a forgotten password from the sign-in page by choosing\n\"Forgot password\" and entering the email on the account. A reset link\narrives within two minutes and stays valid for 30 minutes."
+  },
+  {
+    "article": "password-reset",
+    "text": "The password reset link works only once. If it is reused or expired,\nrequest a new one. Passwords must be at least 12 characters and cannot\nmatch the previous three passwords."
+  },
+  {
+    "article": "password-reset",
+    "text": "Locked accounts after repeated failed sign-ins unlock automatically\nafter 15 minutes, or immediately once a password reset is completed."
+  },
+  {
+    "article": "refund-policy",
+    "text": "Subscriptions can be refunded within 30 days of the charge for annual\nplans and within 14 days for monthly plans. Refunds are requested from\nBilling settings or by support, and need the invoice number."
+  },
+  {
+    "article": "refund-policy",
+    "text": "Approved refunds return to the original payment method within 5\nbusiness days. Partial refunds are prorated for unused full months on\nannual plans."
+  },
+  {
+    "article": "refund-policy",
+    "text": "Renewal charges are not refundable after the plan renews, but the\nsubscription can be cancelled so it does not renew again."
+  },
+  {
+    "article": "sso-setup",
+    "text": "Single sign-on (SSO) is configured under Security settings by an\nadministrator on the enterprise plan. The identity provider must\nsupport SAML 2.0; Okta, Entra ID, and JumpCloud have step-by-step\nguides."
+  },
+  {
+    "article": "sso-setup",
+    "text": "The service provider metadata URL and the assertion consumer service\nURL are shown during setup. Name ID must map to the user's email\naddress."
+  },
+  {
+    "article": "sso-setup",
+    "text": "User provisioning over SCIM 2.0 can be enabled alongside SSO so that\ndeactivating a user in the identity provider removes their seat\nautomatically."
+  },
+  {
+    "article": "subscription-changes",
+    "text": "Plans are upgraded or downgraded in Billing settings. Upgrades take\neffect immediately and charge the difference prorated to the day.\nDowngrades take effect at the end of the billing period."
+  },
+  {
+    "article": "subscription-changes",
+    "text": "Adding seats mid-month is charged as a prorated line on the next\ninvoice. Removing seats reduces the next invoice; access for removed\nseats ends immediately."
+  },
+  {
+    "article": "subscription-changes",
+    "text": "Cancelling a subscription keeps the workspace read-only until the end\nof the paid period, then it moves to the free plan with a 5-seat limit."
+  },
+  {
+    "article": "two-factor-authentication",
+    "text": "Two-factor authentication (2FA) adds a second check at sign-in. Enable\nit under Security settings with an authenticator app such as Aegis,\nAuthy, or Google Authenticator by scanning the shown QR code."
+  },
+  {
+    "article": "two-factor-authentication",
+    "text": "If the authenticator device is lost, sign in with one of the eight\nbackup codes shown when 2FA was enabled. Each backup code works once.\nNew backup codes can be generated from Security settings after signing\nin."
+  },
+  {
+    "article": "two-factor-authentication",
+    "text": "SMS two-factor authentication is deprecated; accounts still using it\nshould switch to an authenticator app before March 2027."
+  },
+  {
+    "article": "webhook-delivery",
+    "text": "Webhooks deliver events to a registered HTTPS endpoint within 30\nseconds of the event. Deliveries are signed with the endpoint's secret\nin the X-Signature header; verify it before trusting the payload."
+  },
+  {
+    "article": "webhook-delivery",
+    "text": "A delivery that fails, times out after 10 seconds, or returns a\nnon-2xx status is retried up to 5 times over 24 hours with exponential\nbackoff. After the fifth failed attempt the endpoint is disabled and\nthe owner is notified by email."
+  },
+  {
+    "article": "webhook-delivery",
+    "text": "Disabled endpoints can be re-enabled from Developer settings, which\nalso re-sends the events missed while disabled."
+  }
+]
