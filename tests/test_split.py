@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from books.split import BadSplit, split_chapters
+from books.split import BadSplit, oversized, split_chapters
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -234,3 +234,29 @@ def test_oversized_flags_a_chapter_six_times_the_median():
 
     chapters = [("Alpha", "a" * 100), ("Beta", "b" * 100), ("Huge", "c" * 600)]
     assert oversized(chapters) == [("Huge", 600)]
+
+
+def test_cli_near_empty_chapter_exits_two_without_creating_the_output_directory(
+    tmp_path,
+):
+    normal = "n" * 1024
+    source = tmp_path / "book.txt"
+    source.write_text(
+        f"Chapter 1: Alpha\n\n{normal}\n\nChapter 2: Beta\n\ntiny\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "chapters"
+    result = subprocess.run(
+        [sys.executable, "tools/split_books.py", str(source), str(out)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2
+    assert "Beta" in result.stderr
+    assert not out.exists()
+
+
+def test_oversized_does_not_flag_a_chapter_exactly_five_times_the_median():
+    chapters = [("a", "x" * 10), ("b", "x" * 10), ("c", "x" * 50)]
+    assert oversized(chapters) == []
