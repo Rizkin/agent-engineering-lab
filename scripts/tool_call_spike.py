@@ -6,12 +6,16 @@ Requires a local OpenAI-compatible server, e.g.: `ollama serve` with
 
 import asyncio
 import json
+import sys
 import time
+from pathlib import Path
 
-import httpx
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from crm import GET_CUSTOMER_TOOL, get_customer
-from llm import chat
+import httpx  # noqa: E402
+
+from crm import GET_CUSTOMER_TOOL, get_customer  # noqa: E402
+from llm import chat  # noqa: E402
 
 
 async def main() -> None:

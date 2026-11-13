@@ -29,6 +29,7 @@ class LlmReply:
 DEFAULT_BASE_URL = "http://localhost:11434/v1"
 DEFAULT_API_KEY = "ollama"
 DEFAULT_MODEL = "qwen3.5:2b"
+READ_TIMEOUT_SECONDS = 120  # local 2B models exceed httpx's 5s default on first load
 
 
 async def chat(
@@ -42,7 +43,7 @@ async def chat(
     payload = {"model": model, "messages": messages}
     if tools:
         payload["tools"] = tools
-    async with httpx.AsyncClient(transport=transport) as client:
+    async with httpx.AsyncClient(transport=transport, timeout=READ_TIMEOUT_SECONDS) as client:
         response = await client.post(
             f"{base_url}/chat/completions",
             json=payload,
