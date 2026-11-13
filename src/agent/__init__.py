@@ -5,6 +5,7 @@ from agent.loop import (
     StepLimitReached,
     Tool,
     assistant_message,
+    check_unique_tool_names,
     execute_tool_call,
     run_agent,
 )
@@ -16,6 +17,7 @@ __all__ = [
     "StepLimitReached",
     "Tool",
     "assistant_message",
+    "check_unique_tool_names",
     "execute_tool_call",
     "run_agent",
 ]

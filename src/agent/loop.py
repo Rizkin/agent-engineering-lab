@@ -53,10 +53,8 @@ async def run_agent(
         raise ValueError("max_steps, max_attempts and max_concurrency must be at least 1")
     if tool_timeout <= 0:
         raise ValueError("tool_timeout must be positive")
+    check_unique_tool_names(tools)
     registry = {tool.name: tool for tool in tools}
-    if len(registry) != len(tools):
-        names = [tool.name for tool in tools]
-        raise ValueError(f"duplicate tool names: {sorted({n for n in names if names.count(n) > 1})}")
     schemas = [tool.schema for tool in tools]
     messages: list[dict] = [{"role": "user", "content": question}]
     retry = _Retry(tool_timeout, max_attempts, backoff_base, sleep, asyncio.Semaphore(max_concurrency))
@@ -118,9 +116,16 @@ async def execute_tool_call(
     max_attempts: int = 3,
     backoff_base: float = 0.5,
     sleep: Sleep = asyncio.sleep,
+    slots: asyncio.Semaphore | None = None,
 ) -> str:
-    retry = _Retry(tool_timeout, max_attempts, backoff_base, sleep, asyncio.Semaphore(1))
+    retry = _Retry(tool_timeout, max_attempts, backoff_base, sleep, slots or asyncio.Semaphore(1))
     return await _execute({tool.name: tool for tool in tools}, tool_call, retry)
+
+
+def check_unique_tool_names(tools: list[Tool]) -> None:
+    names = [tool.name for tool in tools]
+    if len(set(names)) != len(names):
+        raise ValueError(f"duplicate tool names: {sorted({n for n in names if names.count(n) > 1})}")
 
 
 def _cancelled_from_outside() -> bool:
