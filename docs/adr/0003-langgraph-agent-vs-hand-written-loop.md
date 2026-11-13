@@ -18,9 +18,10 @@ LangGraph. It is an addition; `run_agent` is unchanged.
   `GraphAgent.ask(question, thread_id=...)` sends only the new user message plus
   `steps=0`; the thread supplies history. A different thread sees none of it.
 - `steps` counts model calls per `ask`, not per thread. Reaching `max_steps`
-  with tool calls still pending yields `StepLimitReached`, like S-02. The
-  unanswered tool-call message is not stored, so the thread stays valid for
-  the next turn.
+  with tool calls still pending yields `StepLimitReached`. Unlike S-02's
+  `run_agent`, which executes the pending tool calls before returning
+  `StepLimitReached`, the graph drops them unexecuted and does not store the
+  tool-call message, so the thread stays valid for the next turn.
 - The `tools` node reuses S-02 `Tool` objects and calls the newly exported
   `agent.execute_tool_call` (unknown tool, bad arguments, timeout, retry,
   exceptions all become `tool` messages exactly as in S-02) and
@@ -45,10 +46,13 @@ are branches, human-in-the-loop interrupts, or resumable threads.
 - Checkpointed state is serialized; storing dataclasses in state emits msgpack
   warnings, hence plain dicts and a boolean instead of `RunResult`.
 - `InMemorySaver` loses threads on restart; durable checkpointers are out of scope.
-- Tool calls in one reply are gathered concurrently, bounded by one semaphore
-  per tools node (`max_concurrency`), matching S-02.
+- Tool calls in one reply are gathered concurrently, bounded by a semaphore
+  (`max_concurrency`) created on each execution of the tools node, i.e. once
+  per run step. The bound is not shared across steps or threads: two concurrent
+  asks on different threads each get their own.
 - A cancelled `ask` can leave an assistant `tool_calls` message without results
   in the checkpoint; the next `ask` on that thread first appends error tool
-  messages for the unanswered call ids.
+  messages for the call ids of the last `tool_calls` message that lack replies
+  after it. Call ids reused by earlier turns are ignored.
 - Two agent implementations must be kept behaviourally aligned; shared
   behaviour lives in `agent.loop` helpers rather than copies.
