@@ -2,7 +2,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from books.split import split_chapters
+import pytest
+
+from books.split import BadSplit, split_chapters
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -148,3 +150,13 @@ def test_out_of_run_chapter_number_stays_in_the_open_chapter_body():
     chapters = split_chapters(text)
     assert [title for title, _ in chapters] == ["Alpha", "Beta", "Gamma"]
     assert "Chapter 2: Beta" in chapters[2][1]
+
+
+def test_gap_in_chapter_numbers_raises_bad_split_naming_the_missing_chapter():
+    text = (
+        "Chapter 1: Alpha\n\nFirst.\n\n"
+        "Chapter 2: Beta\n\nSecond.\n\n"
+        "Chapter 4: Delta\n\nFourth.\n"
+    )
+    with pytest.raises(BadSplit, match="3"):
+        split_chapters(text)

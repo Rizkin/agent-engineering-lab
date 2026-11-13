@@ -4,6 +4,10 @@ _HEADING = re.compile(r"^\s*Chapter\s+(\d+)\s*(?:[:.]\s*(.+?))?\s*$")
 _TOC_GAP = 40
 
 
+class BadSplit(ValueError):
+    pass
+
+
 def _number(match: re.Match) -> int:
     return int(match.group(1))
 
@@ -45,6 +49,8 @@ def _in_run(starts: list[tuple[int, re.Match]]) -> list[tuple[int, re.Match]]:
         if _number(match) == expected:
             accepted.append((start, match))
             expected += 1
+    if accepted and any(_number(match) > expected - 1 for _, match in starts):
+        raise BadSplit(f"missing chapter {expected}")
     return accepted
 
 
