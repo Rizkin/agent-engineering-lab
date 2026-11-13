@@ -172,3 +172,9 @@ def test_min_body_rejects_a_short_chapter_and_names_it():
     )
     with pytest.raises(BadSplit, match="Alpha"):
         split_chapters(text, min_body=40)
+
+
+def test_non_empty_text_without_chapter_headings_raises():
+    with pytest.raises(BadSplit, match="no chapter headings found"):
+        split_chapters("Just prose, no chapter headings here.\n")
+    assert split_chapters("") == []
