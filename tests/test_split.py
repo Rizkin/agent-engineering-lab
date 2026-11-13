@@ -139,6 +139,29 @@ def test_cli_bad_split_exits_two_without_creating_the_output_directory(tmp_path)
     assert "missing chapter 2" in result.stderr
 
 
+def test_cli_warns_about_an_oversized_chapter_but_still_succeeds(tmp_path):
+    normal = "n" * 1024
+    source = tmp_path / "book.txt"
+    source.write_text(
+        f"Chapter 1: Alpha\n\n{normal}\n\n"
+        f"Chapter 2: Beta\n\n{normal}\n\n"
+        f"Chapter 3: Gamma\n\n{'h' * 6144}\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "chapters"
+    result = subprocess.run(
+        [sys.executable, "tools/split_books.py", str(source), str(out)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    assert (
+        "warning: Gamma is 6 KB, much larger than the median" in result.stderr
+    )
+    assert len(list(out.iterdir())) == 3
+
+
 def test_leading_text_spaces_and_page_break_before_first_chapter_are_dropped():
     text = "Unrelated opening.\n\n  \f  Chapter 1. Epsilon\n\nFifth paragraph.\n"
     assert split_chapters(text) == [("Epsilon", "Fifth paragraph.")]
