@@ -75,7 +75,10 @@ def test_close_toc_entries_before_the_first_chapter_are_ignored():
 def test_cli_writes_one_zero_padded_slug_file_per_chapter(tmp_path):
     source = tmp_path / "book.txt"
     source.write_text(
-        "Chapter 1: Alpha\n\nFirst.\n\nChapter 2. Beta Two!\n\nSecond.\n",
+        "Chapter 1: Alpha\n\n"
+        + "First.\n" * 200
+        + "\nChapter 2. Beta Two!\n\n"
+        + "Second.\n" * 200,
         encoding="utf-8",
     )
     out = tmp_path / "chapters"
@@ -111,6 +114,29 @@ def test_cli_refuses_an_output_directory_inside_the_git_repo(tmp_path):
         assert list(out.iterdir()) == []
     finally:
         shutil.rmtree(out)
+
+
+def test_cli_bad_split_exits_two_without_creating_the_output_directory(tmp_path):
+    source = tmp_path / "book.txt"
+    source.write_text(
+        "Chapter 1: Alpha\n\n"
+        + "a" * 2000
+        + "\n\nChapter 3: Gamma\n\n"
+        + "c" * 2000
+        + "\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "chapters"
+    result = subprocess.run(
+        [sys.executable, "tools/split_books.py", str(source), str(out)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2
+    assert not out.exists()
+    assert f"cannot split {source}" in result.stderr
+    assert "missing chapter 2" in result.stderr
 
 
 def test_leading_text_spaces_and_page_break_before_first_chapter_are_dropped():

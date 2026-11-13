@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from books.split import split_chapters
+from books.split import BadSplit, split_chapters
 
 
 def _slug(title: str) -> str:
@@ -28,7 +28,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"refusing to write inside the git repo: {outdir}")
 
     text = Path(args.input).read_text(encoding="utf-8")
-    chapters = split_chapters(text)
+    try:
+        chapters = split_chapters(text, min_body=1024)
+    except BadSplit as error:
+        print(f"cannot split {args.input}: {error}", file=sys.stderr)
+        return 2
     outdir.mkdir(parents=True, exist_ok=True)
     for index, (title, body) in enumerate(chapters, start=1):
         (outdir / f"{index:02d}-{_slug(title)}.txt").write_text(body, encoding="utf-8")
