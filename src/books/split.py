@@ -54,7 +54,7 @@ def _in_run(starts: list[tuple[int, re.Match]]) -> list[tuple[int, re.Match]]:
     return accepted
 
 
-def split_chapters(text: str) -> list[tuple[str, str]]:
+def split_chapters(text: str, min_body: int = 0) -> list[tuple[str, str]]:
     lines = text.splitlines()
     matches = [(index, _HEADING.match(line)) for index, line in enumerate(lines)]
     starts = [(index, match) for index, match in matches if match]
@@ -73,4 +73,7 @@ def split_chapters(text: str) -> list[tuple[str, str]]:
             body_start = title_index + 1
         body = "\n".join(lines[body_start:end]).strip()
         chapters.append((title, body))
+    for title, body in chapters:
+        if min_body > 0 and len(body) < min_body:
+            raise BadSplit(f"chapter {title!r} is shorter than {min_body} characters")
     return chapters

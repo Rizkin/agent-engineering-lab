@@ -160,3 +160,15 @@ def test_gap_in_chapter_numbers_raises_bad_split_naming_the_missing_chapter():
     )
     with pytest.raises(BadSplit, match="3"):
         split_chapters(text)
+
+
+def test_min_body_rejects_a_short_chapter_and_names_it():
+    text = (
+        "Chapter 1: Alpha\n\n"
+        + "a" * 10
+        + "\n\nChapter 2: Beta\n\n"
+        + "b" * 50
+        + "\n"
+    )
+    with pytest.raises(BadSplit, match="Alpha"):
+        split_chapters(text, min_body=40)
