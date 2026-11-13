@@ -29,8 +29,8 @@ def test_two_number_line_chapters_keep_their_order_and_bodies():
 
 def test_inline_titles_follow_colon_or_period():
     text = (
-        "Chapter 3: Gamma\n\nThird paragraph.\n\n"
-        "Chapter 4. Delta\n\nFourth paragraph.\n"
+        "Chapter 1: Gamma\n\nThird paragraph.\n\n"
+        "Chapter 2. Delta\n\nFourth paragraph.\n"
     )
     assert split_chapters(text) == [
         ("Gamma", "Third paragraph."),
@@ -112,5 +112,26 @@ def test_cli_refuses_an_output_directory_inside_the_git_repo(tmp_path):
 
 
 def test_leading_text_spaces_and_page_break_before_first_chapter_are_dropped():
-    text = "Unrelated opening.\n\n  \f  Chapter 5. Epsilon\n\nFifth paragraph.\n"
+    text = "Unrelated opening.\n\n  \f  Chapter 1. Epsilon\n\nFifth paragraph.\n"
     assert split_chapters(text) == [("Epsilon", "Fifth paragraph.")]
+
+
+def test_cross_reference_line_inside_a_chapter_is_not_a_heading():
+    text = (
+        "Chapter 1: Alpha\n\n"
+        "Chapter 5: Something\n\n"
+        "Still alpha.\n\n"
+        "Chapter 2: Beta\n\nSecond.\n\n"
+        "Chapter 3: Gamma\n\nThird.\n\n"
+        "Chapter 4: Delta\n\nFourth.\n\n"
+        "Chapter 5: Epsilon\n\nFifth.\n"
+    )
+    chapters = split_chapters(text)
+    assert [title for title, _ in chapters] == [
+        "Alpha",
+        "Beta",
+        "Gamma",
+        "Delta",
+        "Epsilon",
+    ]
+    assert "Chapter 5: Something" in chapters[0][1]

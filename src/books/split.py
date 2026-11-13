@@ -38,11 +38,21 @@ def _drop_open_chapter_repeats(
     return kept
 
 
+def _in_run(starts: list[tuple[int, re.Match]]) -> list[tuple[int, re.Match]]:
+    accepted = []
+    expected = 1
+    for start, match in starts:
+        if _number(match) == expected:
+            accepted.append((start, match))
+            expected += 1
+    return accepted
+
+
 def split_chapters(text: str) -> list[tuple[str, str]]:
     lines = text.splitlines()
     matches = [(index, _HEADING.match(line)) for index, line in enumerate(lines)]
     starts = [(index, match) for index, match in matches if match]
-    starts = _drop_open_chapter_repeats(_drop_toc(starts))
+    starts = _in_run(_drop_open_chapter_repeats(_drop_toc(starts)))
     chapters = []
     for position, (start, match) in enumerate(starts):
         end = starts[position + 1][0] if position + 1 < len(starts) else len(lines)
