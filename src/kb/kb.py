@@ -1,4 +1,6 @@
+import re
 from dataclasses import dataclass
+from pathlib import Path
 
 import faiss
 import numpy as np
@@ -7,12 +9,24 @@ from agent import Tool
 
 QUERY_PREFIX = "search_query: "
 TOP_K = 3
+DEFAULT_ARTICLES_DIR = Path(__file__).parent / "articles"
 
 
 @dataclass(frozen=True)
 class Chunk:
     article: str
     text: str
+
+
+def load_chunks(articles_dir: str | Path = DEFAULT_ARTICLES_DIR) -> list[Chunk]:
+    chunks = []
+    for path in sorted(Path(articles_dir).glob("*.md")):
+        chunks.extend(
+            Chunk(article=path.stem, text=paragraph.strip())
+            for paragraph in re.split(r"\n\s*\n", path.read_text())
+            if paragraph.strip()
+        )
+    return chunks
 
 
 @dataclass(frozen=True)

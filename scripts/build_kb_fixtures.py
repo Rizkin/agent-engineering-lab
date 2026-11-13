@@ -9,7 +9,6 @@ fixtures so the citation tests stay green in CI.
 import argparse
 import asyncio
 import json
-import os
 import re
 import sys
 import zlib
@@ -20,26 +19,12 @@ import numpy as np
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
 
-ARTICLES_DIR = SRC / "kb" / "articles"
+from kb import load_chunks
+
 FIXTURES_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
 DOCUMENT_PREFIX = "search_document: "
 DIM = 64
 PREFIX_WORDS = {"search", "document", "query"}
-
-
-def chunk_article(article: str, text: str) -> list[dict]:
-    return [
-        {"article": article, "text": paragraph.strip()}
-        for paragraph in re.split(r"\n\s*\n", text)
-        if paragraph.strip()
-    ]
-
-
-def load_chunks() -> list[dict]:
-    chunks = []
-    for path in sorted(ARTICLES_DIR.glob("*.md")):
-        chunks.extend(chunk_article(path.stem, path.read_text()))
-    return chunks
 
 
 def offline_embed(texts: list[str]) -> np.ndarray:
@@ -65,13 +50,15 @@ def main() -> None:
     args = parser.parse_args()
 
     chunks = load_chunks()
-    texts = [DOCUMENT_PREFIX + chunk["text"] for chunk in chunks]
+    texts = [DOCUMENT_PREFIX + chunk.text for chunk in chunks]
     vectors = asyncio.run(real_embed(texts)) if args.real else offline_embed(texts)
     vectors = np.asarray(vectors, dtype=np.float32)
 
     FIXTURES_DIR.mkdir(exist_ok=True)
     np.save(FIXTURES_DIR / "kb_vectors.npy", vectors)
-    (FIXTURES_DIR / "kb_chunks.json").write_text(json.dumps(chunks, indent=2) + "\n")
+    (FIXTURES_DIR / "kb_chunks.json").write_text(
+        json.dumps([{"article": c.article, "text": c.text} for c in chunks], indent=2) + "\n"
+    )
     print(f"wrote {len(chunks)} chunks x {vectors.shape[1]} dims to {FIXTURES_DIR}")
 
 
