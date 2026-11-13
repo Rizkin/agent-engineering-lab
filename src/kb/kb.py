@@ -1,4 +1,5 @@
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,9 +44,9 @@ def build_kb(vectors: np.ndarray, chunks: list[Chunk]) -> Kb:
     return Kb(index=index, chunks=chunks)
 
 
-def kb_tools(kb: Kb, embed_fn) -> list[Tool]:
+def kb_tools(kb: Kb, embed_fn: Callable[[list[str]], Awaitable[list[list[float]]]]) -> list[Tool]:
     async def search_kb(query: str) -> list[dict]:
-        query_vectors = np.asarray(embed_fn([QUERY_PREFIX + query]), dtype=np.float32)
+        query_vectors = np.asarray(await embed_fn([QUERY_PREFIX + query]), dtype=np.float32)
         faiss.normalize_L2(query_vectors)
         scores, ids = kb.index.search(query_vectors, TOP_K)
         return [

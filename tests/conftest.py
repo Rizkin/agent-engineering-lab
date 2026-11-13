@@ -1,27 +1,17 @@
 import json
-import re
-import zlib
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from kb import Chunk, build_kb
+from kb.offline_embed import offline_embed
 
 FIXTURES = Path(__file__).parent / "fixtures"
-DIM = 64
-PREFIX_WORDS = {"search", "document", "query"}
 
 
-def fake_query_embed(texts: list[str]) -> list[list[float]]:
-    rows = np.zeros((len(texts), DIM))
-    for i, text in enumerate(texts):
-        for token in re.findall(r"[a-z0-9']+", text.lower()):
-            if token in PREFIX_WORDS:
-                continue
-            digest = zlib.crc32(token.encode())
-            rows[i, digest % DIM] += 1 if digest >> 16 & 1 else -1
-    return rows.tolist()
+async def fake_query_embed(texts: list[str]) -> list[list[float]]:
+    return offline_embed(texts).tolist()
 
 
 @pytest.fixture
