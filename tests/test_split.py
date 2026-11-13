@@ -178,3 +178,10 @@ def test_non_empty_text_without_chapter_headings_raises():
     with pytest.raises(BadSplit, match="no chapter headings found"):
         split_chapters("Just prose, no chapter headings here.\n")
     assert split_chapters("") == []
+
+
+def test_oversized_flags_a_chapter_six_times_the_median():
+    from books.split import oversized
+
+    chapters = [("Alpha", "a" * 100), ("Beta", "b" * 100), ("Huge", "c" * 600)]
+    assert oversized(chapters) == [("Huge", 600)]

@@ -1,4 +1,5 @@
 import re
+import statistics
 
 _HEADING = re.compile(r"^\s*Chapter\s+(\d+)\s*(?:[:.]\s*(.+?))?\s*$")
 _TOC_GAP = 40
@@ -52,6 +53,19 @@ def _in_run(starts: list[tuple[int, re.Match]]) -> list[tuple[int, re.Match]]:
     if accepted and any(_number(match) > expected - 1 for _, match in starts):
         raise BadSplit(f"missing chapter {expected}")
     return accepted
+
+
+def oversized(
+    chapters: list[tuple[str, str]], factor: float = 5
+) -> list[tuple[str, int]]:
+    if not chapters:
+        return []
+    median = statistics.median(len(body) for _, body in chapters)
+    return [
+        (title, len(body))
+        for title, body in chapters
+        if len(body) > factor * median
+    ]
 
 
 def split_chapters(text: str, min_body: int = 0) -> list[tuple[str, str]]:
