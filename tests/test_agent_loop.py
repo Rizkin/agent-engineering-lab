@@ -1,6 +1,8 @@
 import asyncio
 import json
 
+import pytest
+
 from agent import Answered, RetryableToolError, StepLimitReached, Tool, run_agent
 from llm import LlmReply, ToolCall
 
@@ -225,3 +227,67 @@ async def test_tool_exception_becomes_error_message_and_loop_continues():
 
     assert result == Answered(content="recovered", steps=2)
     assert json.loads(tool_message_for(chat, "c1")["content"]) == {"error": "broken failed: disk on fire"}
+
+
+@pytest.mark.parametrize(
+    "option", [{"max_steps": 0}, {"max_attempts": 0}, {"max_concurrency": 0}, {"tool_timeout": 0}]
+)
+async def test_invalid_limits_are_rejected_up_front(option):
+    with pytest.raises(ValueError):
+        await run_agent("q", [], ScriptedChat(answer("x")), **option)
+
+
+async def test_duplicate_tool_names_are_rejected():
+    with pytest.raises(ValueError, match="echo"):
+        await run_agent("q", [echo_tool(), echo_tool()], ScriptedChat(answer("x")))
+
+
+async def test_cancelled_error_raised_by_a_tool_becomes_an_error_message():
+    async def cancels():
+        raise asyncio.CancelledError
+
+    survivor_cancelled = asyncio.Event()
+
+    async def long():
+        try:
+            await asyncio.sleep(0.05)
+        except asyncio.CancelledError:
+            survivor_cancelled.set()
+            raise
+        return {"ok": True}
+
+    tools = [Tool("cancels", {}, cancels), Tool("long", {}, long)]
+    chat = ScriptedChat(
+        call(ToolCall(id="c1", name="cancels", arguments={}), ToolCall(id="c2", name="long", arguments={})),
+        answer("recovered"),
+    )
+
+    result = await run_agent("q", tools, chat)
+
+    assert result == Answered(content="recovered", steps=2)
+    assert "cancels was cancelled" in json.loads(tool_message_for(chat, "c1")["content"])["error"]
+    assert json.loads(tool_message_for(chat, "c2")["content"]) == {"ok": True}
+    assert not survivor_cancelled.is_set()
+
+
+async def test_external_cancellation_propagates_and_cancels_in_flight_tools():
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def hang():
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    chat = ScriptedChat(call(ToolCall(id="c1", name="hang", arguments={})), answer("x"))
+    task = asyncio.create_task(run_agent("q", [Tool("hang", {}, hang)], chat))
+    await started.wait()
+
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert cancelled.is_set()

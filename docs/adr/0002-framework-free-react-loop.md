@@ -14,11 +14,16 @@ Tool calls in one model reply run concurrently under a per-run semaphore. Each
 attempt gets its own timeout and is cancelled on expiry. Only
 `RetryableToolError` is retried, with exponential backoff and an injectable
 `sleep`. Unknown tools, bad arguments and tool exceptions become `tool`
-messages so the model can react.
+messages so the model can react. A `CancelledError` raised inside a tool
+becomes an error message; cancelling `run_agent` itself still propagates and
+cancels in-flight tools. Non-positive limits and duplicate tool names raise
+`ValueError` before any model call.
 
 CRM tools read a deterministic seeded SQLite file through
-`sqlite3.connect("file:...?mode=ro", uri=True)`; writes raise
-`OperationalError`. Rows, including injection-style ticket bodies, are
+a `Path.as_uri()` URI with `?mode=ro` plus `PRAGMA query_only = ON`; writes,
+including through ATTACHed databases, raise `OperationalError`. Lookups run in
+`asyncio.to_thread` with a short sqlite busy timeout so a locked database
+cannot stall the event loop or sibling tools. Rows, including injection-style ticket bodies, are
 returned only as tool content and never interpreted as instructions.
 
 ## Why

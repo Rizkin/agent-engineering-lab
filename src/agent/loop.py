@@ -49,7 +49,14 @@ async def run_agent(
     backoff_base: float = 0.5,
     sleep: Sleep = asyncio.sleep,
 ) -> RunResult:
+    if min(max_steps, max_attempts, max_concurrency) < 1:
+        raise ValueError("max_steps, max_attempts and max_concurrency must be at least 1")
+    if tool_timeout <= 0:
+        raise ValueError("tool_timeout must be positive")
     registry = {tool.name: tool for tool in tools}
+    if len(registry) != len(tools):
+        names = [tool.name for tool in tools]
+        raise ValueError(f"duplicate tool names: {sorted({n for n in names if names.count(n) > 1})}")
     schemas = [tool.schema for tool in tools]
     messages: list[dict] = [{"role": "user", "content": question}]
     retry = _Retry(tool_timeout, max_attempts, backoff_base, sleep, asyncio.Semaphore(max_concurrency))
@@ -83,19 +90,29 @@ async def _execute(registry: dict[str, Tool], tool_call: ToolCall, retry: _Retry
         inspect.signature(tool.run).bind(**tool_call.arguments)
     except TypeError:
         return _error(f"invalid arguments for {tool.name}")
-    for attempt in range(retry.max_attempts):
+    attempt = 0
+    while True:
+        attempt += 1
         try:
             async with retry.slots, asyncio.timeout(retry.tool_timeout):
                 return json.dumps(await tool.run(**tool_call.arguments))
         except TimeoutError:
             return _error(f"{tool.name} timed out after {retry.tool_timeout}s")
         except RetryableToolError as exc:
-            if attempt == retry.max_attempts - 1:
+            if attempt >= retry.max_attempts:
                 return _error(f"{tool.name} failed: {exc}")
-            await retry.sleep(retry.backoff_base * 2**attempt)
+            await retry.sleep(retry.backoff_base * 2 ** (attempt - 1))
+        except asyncio.CancelledError:
+            if _cancelled_from_outside():
+                raise
+            return _error(f"{tool.name} was cancelled")
         except Exception as exc:
             return _error(f"{tool.name} failed: {exc}")
-    raise AssertionError("max_attempts must be at least 1")
+
+
+def _cancelled_from_outside() -> bool:
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
 
 
 def _error(message: str) -> str:
