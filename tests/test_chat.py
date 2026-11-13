@@ -80,6 +80,16 @@ async def test_chat_exposes_token_usage():
     assert reply.usage == Usage(prompt_tokens=42, completion_tokens=7)
 
 
+async def test_chat_raises_http_status_error_on_non_2xx():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, json={"error": {"message": "rate limit exceeded"}})
+
+    with pytest.raises(httpx.HTTPStatusError) as excinfo:
+        await chat([], [], transport=httpx.MockTransport(handler))
+
+    assert excinfo.value.response.status_code == 429
+
+
 @pytest.fixture
 def configured_env(monkeypatch):
     monkeypatch.setenv("LLM_BASE_URL", "http://fake-host:9999/v1")
