@@ -64,7 +64,7 @@ async def run_agent(
         reply = await chat(messages, schemas)
         if not reply.tool_calls:
             return Answered(content=reply.content, steps=steps)
-        messages.append(_assistant_message(reply))
+        messages.append(assistant_message(reply))
         contents = await asyncio.gather(
             *(_execute(registry, tool_call, retry) for tool_call in reply.tool_calls)
         )
@@ -110,6 +110,19 @@ async def _execute(registry: dict[str, Tool], tool_call: ToolCall, retry: _Retry
             return _error(f"{tool.name} failed: {exc}")
 
 
+async def execute_tool_call(
+    tools: list[Tool],
+    tool_call: ToolCall,
+    *,
+    tool_timeout: float = 30.0,
+    max_attempts: int = 3,
+    backoff_base: float = 0.5,
+    sleep: Sleep = asyncio.sleep,
+) -> str:
+    retry = _Retry(tool_timeout, max_attempts, backoff_base, sleep, asyncio.Semaphore(1))
+    return await _execute({tool.name: tool for tool in tools}, tool_call, retry)
+
+
 def _cancelled_from_outside() -> bool:
     task = asyncio.current_task()
     return task is not None and task.cancelling() > 0
@@ -119,7 +132,7 @@ def _error(message: str) -> str:
     return json.dumps({"error": message})
 
 
-def _assistant_message(reply: LlmReply) -> dict:
+def assistant_message(reply: LlmReply) -> dict:
     return {
         "role": "assistant",
         "content": reply.content,
