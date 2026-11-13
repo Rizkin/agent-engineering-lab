@@ -12,9 +12,17 @@ class ToolCall:
 
 
 @dataclass(frozen=True)
+class Usage:
+    prompt_tokens: int
+    completion_tokens: int
+
+
+@dataclass(frozen=True)
 class LlmReply:
     content: str | None
     tool_calls: list[ToolCall]
+    finish_reason: str | None
+    usage: Usage | None
 
 
 async def chat(
@@ -27,7 +35,8 @@ async def chat(
         payload["tools"] = tools
     async with httpx.AsyncClient(transport=transport) as client:
         response = await client.post("http://localhost:11434/v1/chat/completions", json=payload)
-    choice = response.json()["choices"][0]
+    body = response.json()
+    choice = body["choices"][0]
     message = choice["message"]
     tool_calls = [
         ToolCall(
@@ -37,4 +46,14 @@ async def chat(
         )
         for raw in message.get("tool_calls") or []
     ]
-    return LlmReply(content=message.get("content"), tool_calls=tool_calls)
+    usage_raw = body.get("usage")
+    usage = Usage(
+        prompt_tokens=usage_raw["prompt_tokens"],
+        completion_tokens=usage_raw["completion_tokens"],
+    ) if usage_raw else None
+    return LlmReply(
+        content=message.get("content"),
+        tool_calls=tool_calls,
+        finish_reason=choice.get("finish_reason"),
+        usage=usage,
+    )

@@ -1,3 +1,3 @@
-from .client import ToolCall, chat
+from .client import ToolCall, Usage, chat
 
-__all__ = ["ToolCall", "chat"]
+__all__ = ["ToolCall", "Usage", "chat"]
