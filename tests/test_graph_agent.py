@@ -175,3 +175,33 @@ async def test_cancelled_ask_leaves_thread_usable_with_every_tool_call_answered(
     requested = [c["id"] for m in chat.seen[1] for c in m.get("tool_calls", [])]
     answered = [m["tool_call_id"] for m in chat.seen[1] if m["role"] == "tool"]
     assert requested == answered
+
+
+async def test_cancelled_turn_reusing_an_earlier_call_id_still_gets_its_calls_answered():
+    started = asyncio.Event()
+    runs = 0
+
+    async def echo_then_hang(text: str):
+        nonlocal runs
+        runs += 1
+        if runs == 2:
+            started.set()
+            await asyncio.sleep(60)
+        return {"echo": text}
+
+    tool = Tool(name="echo", schema={}, run=echo_then_hang)
+    same_call = call(ToolCall(id="call_0", name="echo", arguments={"text": "x"}))
+    chat = ScriptedChat(same_call, answer("one"), same_call, answer("three"))
+    agent = build_graph_agent([tool], chat)
+
+    await agent.ask("first", thread_id="t")
+    task = asyncio.create_task(agent.ask("second", thread_id="t"))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await agent.ask("third", thread_id="t")
+
+    last = chat.seen[-1]
+    index = max(i for i, m in enumerate(last) if m.get("tool_calls"))
+    assert [m["tool_call_id"] for m in last[index + 1 :] if m["role"] == "tool"] == ["call_0"]

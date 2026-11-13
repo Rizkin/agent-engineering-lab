@@ -7,6 +7,7 @@ from typing import Annotated, TypedDict
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 
 from agent import (
     Answered,
@@ -30,7 +31,7 @@ class AgentState(TypedDict):
 
 @dataclass(frozen=True)
 class GraphAgent:
-    _graph: object
+    _graph: CompiledStateGraph
 
     async def ask(self, question: str, *, thread_id: str) -> RunResult:
         config = {"configurable": {"thread_id": thread_id}}
@@ -96,15 +97,17 @@ def build_graph_agent(
 
 
 def _error_replies_for_unanswered(messages: list[dict]) -> list[dict]:
-    answered = {m["tool_call_id"] for m in messages if m["role"] == "tool"}
+    last = max((i for i, m in enumerate(messages) if m.get("tool_calls")), default=None)
+    if last is None:
+        return []
+    answered = {m["tool_call_id"] for m in messages[last + 1 :] if m["role"] == "tool"}
     return [
         {
             "role": "tool",
             "tool_call_id": wire["id"],
             "content": json.dumps({"error": "tool call was interrupted before it finished"}),
         }
-        for m in messages
-        for wire in m.get("tool_calls", [])
+        for wire in messages[last]["tool_calls"]
         if wire["id"] not in answered
     ]
 
