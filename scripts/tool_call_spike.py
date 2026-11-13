@@ -27,7 +27,8 @@ async def main() -> None:
     first_latency = time.perf_counter() - start
 
     print(f"first reply: finish_reason={first.finish_reason} latency={first_latency:.2f}s")
-    print(f"usage: prompt={first.usage.prompt_tokens} completion={first.usage.completion_tokens}")
+    if first.usage:
+        print(f"usage: prompt={first.usage.prompt_tokens} completion={first.usage.completion_tokens}")
 
     if not first.tool_calls:
         print(f"model did not call a tool; content: {first.content!r}")
