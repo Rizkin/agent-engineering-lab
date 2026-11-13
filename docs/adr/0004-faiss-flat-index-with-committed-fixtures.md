@@ -18,15 +18,21 @@ CI needs no Ollama.
 - Committing vectors rather than embedding at test time keeps the citation
   tests deterministic: no embedder endpoint, no network, no model drift
   between runs. `fake_query_embed` in `tests/conftest.py` walks the same
-  boundary for query-side tests.
+  boundary for query-side tests; both it and the fixture script import the
+  one offline embedder (`kb.offline_embed.offline_embed`) so query and
+  chunk sides cannot drift apart.
 - `build_kb` takes `(vectors, chunks)`, so the index is built from fixtures in
   tests and from real embeddings in production through one function.
 
 ## Consequences
 
-- Fixtures must be regenerated via `scripts/build_kb_fixtures.py` (default
-  offline embedder, `--real` for the nomic-embed-text endpoint) whenever
-  `src/kb/articles/` changes; the refreshed files are committed.
+- Fixtures must be regenerated via `scripts/build_kb_fixtures.py` (always the
+  offline embedder) whenever `src/kb/articles/` changes; the refreshed files
+  are committed. Real nomic-embed-text vectors are never committed: they sit
+  in a different vector space and dimension than the offline embedder, so
+  mixing them breaks ranking and search. Real embeddings are exercised only
+  in manual proof runs against the live endpoint (and at the `llm.embed`
+  boundary in tests via `httpx.MockTransport`).
 - Committed vectors must match the embedder dimension and use the same
   `search_document: ` chunk prefix the runtime expects, and queries must keep
   the matching `search_query: ` prefix (`kb.QUERY_PREFIX`); a mismatch degrades
