@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
         (outdir / f"{index:02d}-{_slug(title)}.txt").write_text(body, encoding="utf-8")
     for title, size in oversized(chapters):
         print(
-            f"warning: {title} is {size // 1024} KB, much larger than the median",
+            f"warning: {title} is {round(size / 1024)} KB, much larger than the median",
             file=sys.stderr,
         )
     print(len(chapters))

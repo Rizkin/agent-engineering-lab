@@ -74,7 +74,7 @@ def split_chapters(text: str, min_body: int = 0) -> list[tuple[str, str]]:
     starts = [(index, match) for index, match in matches if match]
     starts = _in_run(_drop_open_chapter_repeats(_drop_toc(starts)))
     if not starts:
-        if text.strip():
+        if text:
             raise BadSplit("no chapter headings found")
         return []
     chapters = []
