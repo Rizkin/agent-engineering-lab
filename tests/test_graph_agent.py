@@ -1,4 +1,7 @@
+import asyncio
 import json
+
+import pytest
 
 from agent import Answered, StepLimitReached, Tool
 from graph_agent import build_graph_agent
@@ -96,3 +99,79 @@ async def test_unknown_tool_and_bad_arguments_become_error_tool_messages():
         "c1": {"error": "unknown tool: nope"},
         "c2": {"error": "invalid arguments for echo"},
     }
+
+
+class ConcurrencyProbe:
+    def __init__(self):
+        self.in_flight = 0
+        self.peak = 0
+
+    async def run(self, n: int):
+        self.in_flight += 1
+        self.peak = max(self.peak, self.in_flight)
+        await asyncio.sleep(0.01)
+        self.in_flight -= 1
+        return {"n": n}
+
+    def as_tool(self) -> Tool:
+        return Tool(name="probe", schema={}, run=self.run)
+
+
+def probe_calls(count: int) -> LlmReply:
+    return call(*(ToolCall(id=f"c{n}", name="probe", arguments={"n": n}) for n in range(count)))
+
+
+async def test_parallel_tool_calls_never_exceed_concurrency_limit():
+    probe = ConcurrencyProbe()
+    chat = ScriptedChat(probe_calls(6), answer("done"))
+
+    await build_graph_agent([probe.as_tool()], chat, max_concurrency=2).ask("q", thread_id="t")
+
+    assert probe.peak == 2
+
+
+async def test_parallel_tool_results_keep_call_order():
+    probe = ConcurrencyProbe()
+    chat = ScriptedChat(probe_calls(3), answer("done"))
+
+    await build_graph_agent([probe.as_tool()], chat, max_concurrency=3).ask("q", thread_id="t")
+
+    tool_messages = [m for m in chat.seen[1] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in tool_messages] == ["c0", "c1", "c2"]
+
+
+def test_rejects_max_concurrency_below_one():
+    with pytest.raises(ValueError):
+        build_graph_agent([], ScriptedChat(), max_concurrency=0)
+
+
+def test_duplicate_tool_names_are_rejected_up_front():
+    with pytest.raises(ValueError, match=r"duplicate tool names: \['echo'\]"):
+        build_graph_agent([echo_tool(), echo_tool()], ScriptedChat())
+
+
+async def test_cancelled_ask_leaves_thread_usable_with_every_tool_call_answered():
+    started = asyncio.Event()
+
+    async def hang(text: str):
+        started.set()
+        await asyncio.sleep(60)
+
+    hanging = Tool(name="echo", schema={}, run=hang)
+    chat = ScriptedChat(
+        call(ToolCall(id="c1", name="echo", arguments={"text": "x"})),
+        answer("recovered"),
+    )
+    agent = build_graph_agent([hanging], chat)
+
+    task = asyncio.create_task(agent.ask("go", thread_id="t"))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    result = await agent.ask("again", thread_id="t")
+
+    assert result == Answered(content="recovered", steps=1)
+    requested = [c["id"] for m in chat.seen[1] for c in m.get("tool_calls", [])]
+    answered = [m["tool_call_id"] for m in chat.seen[1] if m["role"] == "tool"]
+    assert requested == answered

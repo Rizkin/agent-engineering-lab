@@ -8,7 +8,15 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from agent import Answered, RunResult, StepLimitReached, Tool, assistant_message, execute_tool_call
+from agent import (
+    Answered,
+    RunResult,
+    StepLimitReached,
+    Tool,
+    assistant_message,
+    check_unique_tool_names,
+    execute_tool_call,
+)
 from agent.loop import Chat
 from llm import ToolCall
 
@@ -25,9 +33,16 @@ class GraphAgent:
     _graph: object
 
     async def ask(self, question: str, *, thread_id: str) -> RunResult:
+        config = {"configurable": {"thread_id": thread_id}}
+        saved = await self._graph.aget_state(config)
+        repairs = _error_replies_for_unanswered(saved.values.get("messages", []))
         state = await self._graph.ainvoke(
-            {"messages": [{"role": "user", "content": question}], "steps": 0, "limit_reached": False},
-            {"configurable": {"thread_id": thread_id}},
+            {
+                "messages": repairs + [{"role": "user", "content": question}],
+                "steps": 0,
+                "limit_reached": False,
+            },
+            config,
         )
         if state["limit_reached"]:
             return StepLimitReached(steps=state["steps"])
@@ -39,10 +54,12 @@ def build_graph_agent(
     chat: Chat,
     *,
     max_steps: int = 10,
+    max_concurrency: int = 4,
     checkpointer: BaseCheckpointSaver | None = None,
 ) -> GraphAgent:
-    if max_steps < 1:
-        raise ValueError("max_steps must be at least 1")
+    if min(max_steps, max_concurrency) < 1:
+        raise ValueError("max_steps and max_concurrency must be at least 1")
+    check_unique_tool_names(tools)
     schemas = [tool.schema for tool in tools]
 
     async def model(state: AgentState) -> dict:
@@ -57,7 +74,8 @@ def build_graph_agent(
 
     async def run_tools(state: AgentState) -> dict:
         calls = [_parse_tool_call(wire) for wire in state["messages"][-1]["tool_calls"]]
-        contents = await asyncio.gather(*(execute_tool_call(tools, call) for call in calls))
+        slots = asyncio.Semaphore(max_concurrency)
+        contents = await asyncio.gather(*(execute_tool_call(tools, call, slots=slots) for call in calls))
         return {
             "messages": [
                 {"role": "tool", "tool_call_id": call.id, "content": content}
@@ -75,6 +93,20 @@ def build_graph_agent(
     builder.add_conditional_edges("model", route)
     builder.add_edge("tools", "model")
     return GraphAgent(builder.compile(checkpointer=checkpointer or InMemorySaver()))
+
+
+def _error_replies_for_unanswered(messages: list[dict]) -> list[dict]:
+    answered = {m["tool_call_id"] for m in messages if m["role"] == "tool"}
+    return [
+        {
+            "role": "tool",
+            "tool_call_id": wire["id"],
+            "content": json.dumps({"error": "tool call was interrupted before it finished"}),
+        }
+        for m in messages
+        for wire in m.get("tool_calls", [])
+        if wire["id"] not in answered
+    ]
 
 
 def _parse_tool_call(wire: dict) -> ToolCall:

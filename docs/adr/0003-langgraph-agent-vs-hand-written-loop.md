@@ -45,7 +45,10 @@ are branches, human-in-the-loop interrupts, or resumable threads.
 - Checkpointed state is serialized; storing dataclasses in state emits msgpack
   warnings, hence plain dicts and a boolean instead of `RunResult`.
 - `InMemorySaver` loses threads on restart; durable checkpointers are out of scope.
-- Tool calls in one reply are gathered concurrently but without S-02's per-run
-  concurrency semaphore (each call gets its own, so effectively unbounded).
+- Tool calls in one reply are gathered concurrently, bounded by one semaphore
+  per tools node (`max_concurrency`), matching S-02.
+- A cancelled `ask` can leave an assistant `tool_calls` message without results
+  in the checkpoint; the next `ask` on that thread first appends error tool
+  messages for the unanswered call ids.
 - Two agent implementations must be kept behaviourally aligned; shared
   behaviour lives in `agent.loop` helpers rather than copies.
