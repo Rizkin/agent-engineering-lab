@@ -1,0 +1,116 @@
+import subprocess
+import sys
+from pathlib import Path
+
+from books.split import split_chapters
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_empty_text_has_no_chapters():
+    assert split_chapters("") == []
+
+
+def test_number_line_with_title_on_next_line_is_one_chapter():
+    text = "Chapter 1\nAlpha\n\nFirst paragraph.\n"
+    assert split_chapters(text) == [("Alpha", "First paragraph.")]
+
+
+def test_two_number_line_chapters_keep_their_order_and_bodies():
+    text = (
+        "Chapter 1\nAlpha\n\nFirst paragraph.\n\n"
+        "Chapter 2\nBeta\n\nSecond paragraph.\n"
+    )
+    assert split_chapters(text) == [
+        ("Alpha", "First paragraph."),
+        ("Beta", "Second paragraph."),
+    ]
+
+
+def test_inline_titles_follow_colon_or_period():
+    text = (
+        "Chapter 3: Gamma\n\nThird paragraph.\n\n"
+        "Chapter 4. Delta\n\nFourth paragraph.\n"
+    )
+    assert split_chapters(text) == [
+        ("Gamma", "Third paragraph."),
+        ("Delta", "Fourth paragraph."),
+    ]
+
+
+def test_repeated_running_header_for_the_open_chapter_starts_no_new_chapter():
+    text = (
+        "Chapter 1\nAlpha\n\nFirst paragraph.\n\n"
+        "Chapter 1\n\nStill the first chapter.\n\n"
+        "Chapter 2\nBeta\n\nSecond paragraph.\n"
+    )
+    assert split_chapters(text) == [
+        ("Alpha", "First paragraph.\n\nChapter 1\n\nStill the first chapter."),
+        ("Beta", "Second paragraph."),
+    ]
+
+
+def test_close_toc_entries_before_the_first_chapter_are_ignored():
+    text = (
+        "Contents\n"
+        "Chapter 1: Alpha\n"
+        "Chapter 2: Beta\n"
+        "\n"
+        "Chapter 1: Alpha\n"
+        "\n"
+        "First paragraph.\n"
+        "\n"
+        "Chapter 2: Beta\n"
+        "\n"
+        "Second paragraph.\n"
+    )
+    assert split_chapters(text) == [
+        ("Alpha", "First paragraph."),
+        ("Beta", "Second paragraph."),
+    ]
+
+
+def test_cli_writes_one_zero_padded_slug_file_per_chapter(tmp_path):
+    source = tmp_path / "book.txt"
+    source.write_text(
+        "Chapter 1: Alpha\n\nFirst.\n\nChapter 2. Beta Two!\n\nSecond.\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "chapters"
+    result = subprocess.run(
+        [sys.executable, "tools/split_books.py", str(source), str(out)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    assert result.stdout.strip() == "2"
+    assert sorted(path.name for path in out.iterdir()) == [
+        "01-alpha.txt",
+        "02-beta-two.txt",
+    ]
+
+
+def test_cli_refuses_an_output_directory_inside_the_git_repo(tmp_path):
+    import shutil
+    import tempfile
+
+    source = tmp_path / "book.txt"
+    source.write_text("Chapter 1: Alpha\n\nFirst.\n", encoding="utf-8")
+    out = Path(tempfile.mkdtemp(dir=ROOT, prefix="out-check-"))
+    try:
+        result = subprocess.run(
+            [sys.executable, "tools/split_books.py", str(source), str(out)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode != 0
+        assert list(out.iterdir()) == []
+    finally:
+        shutil.rmtree(out)
+
+
+def test_leading_text_spaces_and_page_break_before_first_chapter_are_dropped():
+    text = "Unrelated opening.\n\n  \f  Chapter 5. Epsilon\n\nFifth paragraph.\n"
+    assert split_chapters(text) == [("Epsilon", "Fifth paragraph.")]
