@@ -49,6 +49,7 @@ async def chat(
             json=payload,
             headers={"Authorization": f"Bearer {api_key}"},
         )
+    response.raise_for_status()
     body = response.json()
     choice = body["choices"][0]
     message = choice["message"]
