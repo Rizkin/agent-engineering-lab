@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 from agent import Answered, Tool, run_agent
@@ -74,6 +75,26 @@ async def test_malformed_arguments_become_error_message_and_loop_continues():
 
     assert result == Answered(content="recovered", steps=2)
     assert json.loads(tool_message_for(chat, "c1")["content"]) == {"error": "invalid arguments for echo"}
+
+
+async def test_timed_out_tool_is_cancelled_and_model_sees_timeout_error():
+    cancelled = asyncio.Event()
+
+    async def hang():
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    slow = Tool(name="slow", schema={}, run=hang)
+    chat = ScriptedChat(call(ToolCall(id="c1", name="slow", arguments={})), answer("gave up"))
+
+    result = await run_agent("q", [slow], chat, tool_timeout=0.01)
+
+    assert result == Answered(content="gave up", steps=2)
+    assert cancelled.is_set()
+    assert json.loads(tool_message_for(chat, "c1")["content"]) == {"error": "slow timed out after 0.01s"}
 
 
 async def test_tool_exception_becomes_error_message_and_loop_continues():
